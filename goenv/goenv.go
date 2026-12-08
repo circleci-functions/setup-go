@@ -16,6 +16,8 @@ type GoEnv struct {
 	// GOPATH as the toolchain resolves it, respecting any already set in the
 	// job; setup-go neither inspects nor sets it.
 	GOPATH string `json:"GOPATH"`
+	// GOVERSION is the toolchain's own version, such as "go1.22.3".
+	GOVERSION string `json:"GOVERSION"`
 }
 
 // LoadFrom runs `go env -json` with a specific go binary. A caller that just

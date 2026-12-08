@@ -51,7 +51,7 @@ the same directory. If the link directory is not writable, setup-go falls back
 to `sudo -n ln`; on macOS system directories, sudo is skipped.
 
 Nothing is written to `$BASH_ENV`. If a job needs the toolchain's location
-rather than just `go`, ask the toolchain: `go env GOROOT`.
+rather than just `go`, read the [`path` output](#outputs).
 
 ## Choosing a version
 
@@ -195,6 +195,33 @@ downloaded and built again on every run.
 | `--golangci-lint-cache` | false | Cache golangci-lint's cache directory |
 | `--key` | (empty) | Cache key component, for keeping caches separate — e.g. per module in a monorepo |
 | `--checksum` | (empty) | Refresh the caches when this changes — usually `{{ checksum "go.sum" }}` |
+
+## Outputs
+
+Give the step an `id` and later steps can read what it set up with
+`${{ steps.<id>.outputs.<name> }}`, in a `with:` value, a `run` command, or a
+cache key.
+
+| Output | Type | Description |
+|--------|------|-------------|
+| `version` | string | The exact Go version that was installed or used, such as `1.24.3`, without the `go` prefix. Asking for `stable` or `1.24` tells you what you asked for; this tells you what you got |
+| `path` | string | The toolchain's root directory, its `GOROOT` |
+
+Both are set after a successful install, and with `--detect-only` from the Go
+already on `PATH`.
+
+The resolved version is useful in a cache key, since `stable` changes over
+time:
+
+```yaml
+- setup-go:
+    id: go
+    with:
+      version: stable
+- restore_cache:
+    keys:
+      - deps-${{ steps.go.outputs.version }}-{{ checksum "go.sum" }}
+```
 
 ## Platform support
 
