@@ -72,6 +72,10 @@ func (c *cli) Run(ctx context.Context, client *sdk.Client) error {
 
 	_ = cgoalpine.InstallToolchain(ctx, cgoalpine.DefaultOSReleasePath)
 
+	if err := setOutputs(ctx, client, gorootDir, env.GOVERSION); err != nil {
+		return err
+	}
+
 	return c.setupJobCaches(ctx, client, env)
 }
 
@@ -174,7 +178,7 @@ func run(ctx context.Context, client *sdk.Client) error {
 		kong.Name("setup-go"),
 		kong.Description("Put a Go toolchain on PATH for later steps, installing one when a version is asked for or the image has none. Use this function instead of the circleci/go orb."),
 		kong.UsageOnError(),
-		functionyaml.Embed(),
+		functionyaml.Embed(outputs...),
 	)
 	kCtx.BindTo(ctx, (*context.Context)(nil))
 	kCtx.Bind(client)

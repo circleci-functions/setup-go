@@ -83,13 +83,17 @@ func TestCLI_ToolchainCacheRoundTrip(t *testing.T) {
 func TestCLI_DetectOnly_NeedsNoGoDev(t *testing.T) {
 	godev := newFakeGoDev(t)
 	godev.down.Store(true)
-	_, run := sandbox(t)
+	s, run := sandbox(t)
 	binDir := stubGoOnlyBinDir(t)
 
 	out, err := run(t, map[string]string{"PATH": binDir, "GOPATH": ""},
 		"--detect-only", "--api-url", godev.URL)
 	assert.NilError(t, err, "got: %s", out)
 	assert.Equal(t, godev.releaseRequests.Load(), int64(0))
+	assert.DeepEqual(t, s.Cache.Outputs(), map[string]any{
+		"version": "1.22.3",
+		"path":    filepath.Dir(binDir),
+	})
 }
 
 // TestCLI_DetectOnly_GoIsASymlink pins that --detect-only accepts a go on
@@ -135,6 +139,10 @@ func TestCLI_NoVersion_UsesGoOnPath(t *testing.T) {
 	assert.Assert(t, fi.Mode()&os.ModeSymlink == 0, "the go already on PATH must be left in place")
 
 	assert.Equal(t, len(s.Cache.PendingCacheSaves()), 2)
+	assert.DeepEqual(t, s.Cache.Outputs(), map[string]any{
+		"version": "1.22.3",
+		"path":    filepath.Dir(binDir),
+	})
 }
 
 // TestCLI_NoVersion_NoGoOnPath_InstallsStable pins that a bare run on an image
@@ -149,6 +157,10 @@ func TestCLI_NoVersion_NoGoOnPath_InstallsStable(t *testing.T) {
 	assert.Assert(t, strings.Contains(out, `resolved "stable" → go1.23.1`), "got: %s", out)
 	assert.Equal(t, godev.downloads.Load(), int64(1))
 	assertLinkedIntoInstallDir(t, s)
+	assert.DeepEqual(t, s.Cache.Outputs(), map[string]any{
+		"version": "1.23.1",
+		"path":    filepath.Join(s.InstallDir, "go1.23.1"),
+	})
 }
 
 // TestCLI_NoVersion_BrokenGoOnPath_InstallsStable pins that a go on PATH that
@@ -195,6 +207,10 @@ func TestCLI_VersionRequested_InstallsOverGoOnPath(t *testing.T) {
 			assert.Assert(t, strings.Contains(out, "→ go1.22.3"), "got: %s", out)
 			assert.Equal(t, godev.downloads.Load(), int64(1))
 			assertLinkedIntoInstallDir(t, s)
+			assert.DeepEqual(t, s.Cache.Outputs(), map[string]any{
+				"version": "1.22.3",
+				"path":    filepath.Join(s.InstallDir, "go1.22.3"),
+			})
 		})
 	}
 }
@@ -310,9 +326,9 @@ func stubToolchainScript(version string) string {
 	return fmt.Sprintf(
 		"#!/bin/sh\ncase \"$1\" in\n"+
 			"  version) echo 'go version %s %s/%s' ;;\n"+
-			"  env) shift; if [ \"$1\" = -json ]; then echo '{\"GOPATH\":\"/tmp/testgopath\"}'; else for v in \"$@\"; do case \"$v\" in GOPATH) echo /tmp/testgopath ;; *) echo \"\" ;; esac; done; fi ;;\n"+
+			"  env) shift; if [ \"$1\" = -json ]; then echo '{\"GOPATH\":\"/tmp/testgopath\",\"GOVERSION\":\"%s\"}'; else for v in \"$@\"; do case \"$v\" in GOPATH) echo /tmp/testgopath ;; *) echo \"\" ;; esac; done; fi ;;\n"+
 			"esac\n",
-		version, runtime.GOOS, runtime.GOARCH)
+		version, runtime.GOOS, runtime.GOARCH, version)
 }
 
 func sha256Hex(data []byte) string {
@@ -338,7 +354,7 @@ case "$1" in
   env)
     shift
     if [ "$1" = -json ]; then
-      echo '{"GOMODCACHE":"/fake/go/pkg/mod","GOCACHE":"/fake/cache/go-build","GOPATH":"/fake/go"}'
+      echo '{"GOMODCACHE":"/fake/go/pkg/mod","GOCACHE":"/fake/cache/go-build","GOPATH":"/fake/go","GOVERSION":"go1.22.3"}'
       exit 0
     fi
     for v in "$@"; do
